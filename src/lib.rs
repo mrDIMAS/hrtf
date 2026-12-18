@@ -355,7 +355,7 @@ impl HrirSphere {
     pub fn new<R: Read>(mut reader: R, device_sample_rate: u32) -> Result<Self, HrtfError> {
         let mut magic = [0; 4];
         reader.read_exact(&mut magic)?;
-        if magic[0] != b'H' && magic[1] != b'R' && magic[2] != b'I' && magic[3] != b'R' {
+        if &magic != b"HRIR" {
             return Err(HrtfError::InvalidFileFormat);
         }
 
@@ -1273,5 +1273,20 @@ mod tests {
         let near_sum = near.points()[0].left_hrir().iter().sum::<f32>();
 
         assert!((exact_sum - near_sum).abs() < 0.02);
+    }
+    #[test]
+    fn rejects_invalid_and_partial_magic_headers() {
+        for bad_magic in [b"HTML", b"xRxx", b"xxIx", b"xxxR", b"XXXX"] {
+            let mut bytes = test_hrir_sphere(44_100, 64);
+            bytes[..4].copy_from_slice(bad_magic);
+            assert!(
+                matches!(
+                    HrirSphere::new(&bytes[..], 44_100),
+                    Err(HrtfError::InvalidFileFormat)
+                ),
+                "expected InvalidFileFormat for magic {:?}",
+                bad_magic
+            );
+        }
     }
 }
